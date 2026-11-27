@@ -1,0 +1,6 @@
+{
+  "name": "CityPulse — Pune Smart City Intelligence Platform",
+  "description": "AI-powered local civic intelligence platform for Pune combining live weather, interactive OpenStreetMap mapping, citizen reporting, Gemini vision problem detection, hotspot analytics, crowd prediction, and municipal workflow management.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

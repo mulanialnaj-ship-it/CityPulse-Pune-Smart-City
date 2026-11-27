@@ -1,0 +1,612 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "CityPulse user profile with role, preferred Pune neighborhood, and notification preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "role": {
+          "type": "string",
+          "enum": ["citizen", "admin", "organizer"]
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "savedLocations": {
+          "type": "array",
+          "description": "Up to 5 saved Pune localities for alerts and daily summary."
+        },
+        "notificationPrefs": {
+          "type": "object",
+          "description": "Boolean flags for nearbyIssues, reportUpdates, nearbyEvents, trafficAlerts, weatherAlerts."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "name", "email", "role", "city", "area", "savedLocations", "notificationPrefs", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicit registry of municipal admin users.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "email", "grantedBy", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Citizen-submitted civic problem report in Pune with AI classification metadata and status workflow.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["pothole", "garbage", "streetlight", "water_leakage", "damaged_road", "traffic_signal", "other"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Reported", "Assigned", "In Progress", "Resolved", "Rejected"]
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "assignedTo": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "aiPredictedCategory": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "aiConfidence": {
+          "type": "number"
+        },
+        "aiModel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "aiConfirmedByUser": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reportId",
+        "userId",
+        "reporterName",
+        "category",
+        "description",
+        "imageUrl",
+        "latitude",
+        "longitude",
+        "area",
+        "address",
+        "status",
+        "verified",
+        "isPublic",
+        "assignedTo",
+        "adminNotes",
+        "aiPredictedCategory",
+        "aiConfidence",
+        "aiModel",
+        "aiConfirmedByUser",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Local Pune event listing with predicted crowd and venue traffic levels.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "organizerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "organizerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "enum": ["college", "exhibition", "sports", "workshop", "concert", "festival", "market"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "time": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20
+        },
+        "entryFee": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "expectedCrowd": {
+          "type": "string",
+          "enum": ["Low", "Medium", "High"]
+        },
+        "crowdScore": {
+          "type": "number"
+        },
+        "venueTraffic": {
+          "type": "string",
+          "enum": ["Light", "Moderate", "Heavy"]
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "dataSource": {
+          "type": "string",
+          "enum": ["user", "sample"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "eventId",
+        "organizerId",
+        "organizerName",
+        "name",
+        "category",
+        "description",
+        "location",
+        "area",
+        "latitude",
+        "longitude",
+        "date",
+        "time",
+        "entryFee",
+        "expectedCrowd",
+        "crowdScore",
+        "venueTraffic",
+        "isPublished",
+        "dataSource",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Place": {
+      "title": "Place",
+      "description": "Nearby service or facility in Pune.",
+      "type": "object",
+      "properties": {
+        "placeId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Food", "Healthcare", "Parking", "Shopping", "Events", "Emergency services", "Public transport", "ATMs", "Repairs"]
+        },
+        "area": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "rating": {
+          "type": "number"
+        },
+        "dataSource": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["placeId", "city", "name", "category", "area", "address", "latitude", "longitude", "rating", "dataSource", "createdAt"]
+    },
+    "Traffic": {
+      "title": "Traffic",
+      "description": "Pune traffic corridor status and predicted next-hour congestion.",
+      "type": "object",
+      "properties": {
+        "trafficId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "corridor": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "area": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "trafficLevel": {
+          "type": "string",
+          "enum": ["Light", "Moderate", "Heavy"]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "expectedDuration": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "alternativeRoute": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "peakHours": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "predictedNextHour": {
+          "type": "string",
+          "enum": ["Light", "Moderate", "Heavy"]
+        },
+        "dataSource": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["trafficId", "city", "corridor", "area", "latitude", "longitude", "trafficLevel", "reason", "expectedDuration", "alternativeRoute", "peakHours", "predictedNextHour", "dataSource", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-scoped in-app civic alert or report status update.",
+      "type": "object",
+      "properties": {
+        "notificationId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["report_update", "nearby_issue", "nearby_event", "traffic_alert", "weather_alert"]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "relatedId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unread", "read"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["notificationId", "userId", "type", "title", "message", "relatedId", "status", "createdAt"]
+    },
+    "Prediction": {
+      "title": "Prediction",
+      "description": "Stored AI/ML prediction record (image classification, crowd prediction, or hotspot score).",
+      "type": "object",
+      "properties": {
+        "predictionId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "prediction": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "modelName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "relatedReportId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["predictionId", "city", "location", "category", "prediction", "confidence", "modelName", "relatedReportId", "createdBy", "createdAt"]
+    },
+    "CityAlert": {
+      "title": "CityAlert",
+      "description": "Municipal advisory or alert issued by Pune authorities.",
+      "type": "object",
+      "properties": {
+        "alertId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["Info", "Advisory", "Severe"]
+        },
+        "area": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["alertId", "city", "title", "message", "severity", "area", "active", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user profiles storing role, preferred Pune locality, saved locations, and notification settings."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Registry of authorized municipal administrators."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Civic problem reports submitted by citizens and managed by municipal admins."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Local Pune events created by organizers or admins with predicted crowd levels."
+    },
+    "/places/{placeId}": {
+      "schema": { "$ref": "#/entities/Place" },
+      "description": "Curated Pune services and facilities for Near Me fallback and admin management."
+    },
+    "/traffic/{trafficId}": {
+      "schema": { "$ref": "#/entities/Traffic" },
+      "description": "Pune traffic corridor statuses and congestion forecasts."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-specific in-app notifications for report status updates and nearby civic alerts."
+    },
+    "/predictions/{predictionId}": {
+      "schema": { "$ref": "#/entities/Prediction" },
+      "description": "Stored ML/AI inference outputs linked to reports and events."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/CityAlert" },
+      "description": "Active municipal alerts published by admins for Pune."
+    }
+  }
+}

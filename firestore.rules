@@ -1,0 +1,476 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection probe document (read-only health check)
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'mnimiss08@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOrganizer() {
+      return isEmailVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'organizer';
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidNotificationPrefs(prefs) {
+      return prefs is map
+        && prefs.keys().hasAll(['nearbyIssues', 'reportUpdates', 'nearbyEvents', 'trafficAlerts', 'weatherAlerts'])
+        && prefs.keys().hasOnly(['nearbyIssues', 'reportUpdates', 'nearbyEvents', 'trafficAlerts', 'weatherAlerts'])
+        && prefs.nearbyIssues is bool
+        && prefs.reportUpdates is bool
+        && prefs.nearbyEvents is bool
+        && prefs.trafficAlerts is bool
+        && prefs.weatherAlerts is bool;
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['userId', 'name', 'email', 'role', 'city', 'area', 'savedLocations', 'notificationPrefs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'name', 'email', 'role', 'city', 'area', 'savedLocations', 'notificationPrefs', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.role in ['citizen', 'admin', 'organizer']
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && data.savedLocations is list && data.savedLocations.size() <= 5
+        && (data.savedLocations.size() == 0 || (data.savedLocations[0] is string && data.savedLocations[0].size() <= 80))
+        && isValidNotificationPrefs(data.notificationPrefs)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'email', 'grantedBy', 'createdAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data, reportId) {
+      return data.keys().hasAll([
+          'reportId', 'userId', 'reporterName', 'category', 'description', 'imageUrl',
+          'latitude', 'longitude', 'area', 'address', 'status', 'verified', 'isPublic',
+          'assignedTo', 'adminNotes', 'aiPredictedCategory', 'aiConfidence', 'aiModel',
+          'aiConfirmedByUser', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reportId', 'userId', 'reporterName', 'category', 'description', 'imageUrl',
+          'latitude', 'longitude', 'area', 'address', 'status', 'verified', 'isPublic',
+          'assignedTo', 'adminNotes', 'aiPredictedCategory', 'aiConfidence', 'aiModel',
+          'aiConfirmedByUser', 'createdAt', 'updatedAt', 'resolvedAt'
+        ])
+        && data.reportId is string && data.reportId == reportId && data.reportId.size() >= 4 && data.reportId.size() <= 32 && isValidId(data.reportId)
+        && data.userId is string && isValidId(data.userId)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 100
+        && data.category in ['pothole', 'garbage', 'streetlight', 'water_leakage', 'damaged_road', 'traffic_signal', 'other']
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 1000
+        && data.imageUrl is string && data.imageUrl.size() <= 500
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && data.address is string && data.address.size() <= 200
+        && data.status in ['Reported', 'Assigned', 'In Progress', 'Resolved', 'Rejected']
+        && data.verified is bool
+        && data.isPublic is bool
+        && data.assignedTo is string && data.assignedTo.size() <= 120
+        && data.adminNotes is string && data.adminNotes.size() <= 500
+        && data.aiPredictedCategory is string && data.aiPredictedCategory.size() <= 60
+        && data.aiConfidence is number && data.aiConfidence >= -1 && data.aiConfidence <= 100
+        && data.aiModel is string && data.aiModel.size() <= 80
+        && data.aiConfirmedByUser is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!data.keys().hasAny(['resolvedAt']) || data.resolvedAt is timestamp || data.resolvedAt == null);
+    }
+
+    function isValidEvent(data, eventId) {
+      return data.keys().hasAll([
+          'eventId', 'organizerId', 'organizerName', 'name', 'category', 'description',
+          'location', 'area', 'latitude', 'longitude', 'date', 'time', 'entryFee',
+          'expectedCrowd', 'crowdScore', 'venueTraffic', 'isPublished', 'dataSource',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'organizerId', 'organizerName', 'name', 'category', 'description',
+          'location', 'area', 'latitude', 'longitude', 'date', 'time', 'entryFee',
+          'expectedCrowd', 'crowdScore', 'venueTraffic', 'isPublished', 'dataSource',
+          'createdAt', 'updatedAt'
+        ])
+        && data.eventId is string && data.eventId == eventId && data.eventId.size() >= 2 && data.eventId.size() <= 64 && isValidId(data.eventId)
+        && data.organizerId is string && isValidId(data.organizerId)
+        && data.organizerName is string && data.organizerName.size() >= 1 && data.organizerName.size() <= 100
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.category in ['college', 'exhibition', 'sports', 'workshop', 'concert', 'festival', 'market']
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 1000
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 160
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.date is string && data.date.size() >= 4 && data.date.size() <= 20
+        && data.time is string && data.time.size() >= 2 && data.time.size() <= 20
+        && data.entryFee is string && data.entryFee.size() <= 40
+        && data.expectedCrowd in ['Low', 'Medium', 'High']
+        && data.crowdScore is number && data.crowdScore >= 0 && data.crowdScore <= 100
+        && data.venueTraffic in ['Light', 'Moderate', 'Heavy']
+        && data.isPublished is bool
+        && data.dataSource in ['user', 'sample']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlace(data, placeId) {
+      return data.keys().hasAll(['placeId', 'city', 'name', 'category', 'area', 'address', 'latitude', 'longitude', 'rating', 'dataSource', 'createdAt'])
+        && data.keys().hasOnly(['placeId', 'city', 'name', 'category', 'area', 'address', 'latitude', 'longitude', 'rating', 'dataSource', 'createdAt'])
+        && data.placeId is string && data.placeId == placeId && data.placeId.size() >= 2 && data.placeId.size() <= 64 && isValidId(data.placeId)
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.category in ['Food', 'Healthcare', 'Parking', 'Shopping', 'Events', 'Emergency services', 'Public transport', 'ATMs', 'Repairs']
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && data.address is string && data.address.size() <= 200
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.dataSource is string && data.dataSource.size() >= 1 && data.dataSource.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTraffic(data, trafficId) {
+      return data.keys().hasAll(['trafficId', 'city', 'corridor', 'area', 'latitude', 'longitude', 'trafficLevel', 'reason', 'expectedDuration', 'alternativeRoute', 'peakHours', 'predictedNextHour', 'dataSource', 'updatedAt'])
+        && data.keys().hasOnly(['trafficId', 'city', 'corridor', 'area', 'latitude', 'longitude', 'trafficLevel', 'reason', 'expectedDuration', 'alternativeRoute', 'peakHours', 'predictedNextHour', 'dataSource', 'updatedAt'])
+        && data.trafficId is string && data.trafficId == trafficId && data.trafficId.size() >= 2 && data.trafficId.size() <= 64 && isValidId(data.trafficId)
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.corridor is string && data.corridor.size() >= 2 && data.corridor.size() <= 140
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.trafficLevel in ['Light', 'Moderate', 'Heavy']
+        && data.reason is string && data.reason.size() <= 200
+        && data.expectedDuration is string && data.expectedDuration.size() <= 60
+        && data.alternativeRoute is string && data.alternativeRoute.size() <= 160
+        && data.peakHours is string && data.peakHours.size() <= 80
+        && data.predictedNextHour in ['Light', 'Moderate', 'Heavy']
+        && data.dataSource is string && data.dataSource.size() >= 1 && data.dataSource.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, notificationId) {
+      return data.keys().hasAll(['notificationId', 'userId', 'type', 'title', 'message', 'relatedId', 'status', 'createdAt'])
+        && data.keys().hasOnly(['notificationId', 'userId', 'type', 'title', 'message', 'relatedId', 'status', 'createdAt'])
+        && data.notificationId is string && data.notificationId == notificationId && data.notificationId.size() >= 2 && data.notificationId.size() <= 64 && isValidId(data.notificationId)
+        && data.userId is string && isValidId(data.userId)
+        && data.type in ['report_update', 'nearby_issue', 'nearby_event', 'traffic_alert', 'weather_alert']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
+        && data.relatedId is string && data.relatedId.size() <= 64
+        && data.status in ['unread', 'read']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPrediction(data, predictionId) {
+      return data.keys().hasAll(['predictionId', 'city', 'location', 'category', 'prediction', 'confidence', 'modelName', 'relatedReportId', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['predictionId', 'city', 'location', 'category', 'prediction', 'confidence', 'modelName', 'relatedReportId', 'createdBy', 'createdAt'])
+        && data.predictionId is string && data.predictionId == predictionId && data.predictionId.size() >= 2 && data.predictionId.size() <= 64 && isValidId(data.predictionId)
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 120
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.prediction is string && data.prediction.size() >= 1 && data.prediction.size() <= 120
+        && data.confidence is number && data.confidence >= -1 && data.confidence <= 100
+        && data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 80
+        && data.relatedReportId is string && data.relatedReportId.size() <= 64
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAlert(data, alertId) {
+      return data.keys().hasAll(['alertId', 'city', 'title', 'message', 'severity', 'area', 'active', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['alertId', 'city', 'title', 'message', 'severity', 'area', 'active', 'createdBy', 'createdAt'])
+        && data.alertId is string && data.alertId == alertId && data.alertId.size() >= 2 && data.alertId.size() <= 64 && isValidId(data.alertId)
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 500
+        && data.severity in ['Info', 'Advisory', 'Severe']
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && data.active is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Users (Strict PII Isolation & Anti-Escalation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrapAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'citizen' || (isBootstrapAdmin() && incoming().role == 'admin'));
+
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'name', 'city', 'area', 'savedLocations', 'notificationPrefs', 'updatedAt'])) ||
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'area', 'savedLocations', 'notificationPrefs', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 2. Admins Registry
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrapAdmin();
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminRecord(incoming(), userId)
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isBootstrapAdmin();
+    }
+
+    // 3. Reports (Citizen Civic Issues)
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        existing().isPublic == true ||
+        (isSignedIn() && existing().userId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if resource.data.isPublic == true ||
+        (isSignedIn() && resource.data.userId == request.auth.uid) ||
+        isBootstrapAdmin();
+
+      allow create: if isEmailVerified()
+        && isValidId(reportId)
+        && isValidReport(incoming(), reportId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().userId == request.auth.uid
+            && incoming().status == 'Reported'
+            && incoming().verified == false
+            && incoming().isPublic == true
+            && incoming().assignedTo == ''
+            && incoming().adminNotes == '') ||
+          isAdmin()
+        );
+
+      allow update: if isEmailVerified()
+        && isValidId(reportId)
+        && isValidReport(incoming(), reportId)
+        && incoming().reportId == existing().reportId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'verified', 'isPublic', 'assignedTo', 'adminNotes', 'category', 'resolvedAt', 'updatedAt'
+          ])) ||
+          (isOwner(existing().userId)
+            && !(existing().status in ['Resolved', 'Rejected'])
+            && incoming().status == existing().status
+            && incoming().verified == existing().verified
+            && incoming().isPublic == existing().isPublic
+            && incoming().assignedTo == existing().assignedTo
+            && incoming().adminNotes == existing().adminNotes
+            && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'category', 'aiConfirmedByUser', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // 4. Events (Local Pune Events)
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && (
+        existing().isPublished == true ||
+        (isSignedIn() && existing().organizerId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if resource.data.isPublished == true ||
+        (isSignedIn() && resource.data.organizerId == request.auth.uid) ||
+        isBootstrapAdmin();
+
+      allow create: if isEmailVerified()
+        && isValidId(eventId)
+        && isValidEvent(incoming(), eventId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOrganizer() && incoming().organizerId == request.auth.uid && incoming().dataSource == 'user')
+        );
+
+      allow update: if isEmailVerified()
+        && isValidId(eventId)
+        && isValidEvent(incoming(), eventId)
+        && incoming().eventId == existing().eventId
+        && incoming().organizerId == existing().organizerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOrganizer()
+            && isOwner(existing().organizerId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'category', 'description', 'location', 'area', 'latitude', 'longitude',
+              'date', 'time', 'entryFee', 'expectedCrowd', 'crowdScore', 'venueTraffic', 'isPublished', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isValidId(eventId) && (isAdmin() || (isOrganizer() && isOwner(existing().organizerId)));
+    }
+
+    // 5. Places (Near Me Pune Curated Directory)
+    match /places/{placeId} {
+      allow get: if isValidId(placeId) && (existing().city == 'Pune' || isAdmin());
+      allow list: if resource.data.city == 'Pune' || isBootstrapAdmin();
+      allow create: if isAdmin()
+        && isValidId(placeId)
+        && isValidPlace(incoming(), placeId)
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(placeId)
+        && isValidPlace(incoming(), placeId)
+        && incoming().placeId == existing().placeId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'area', 'address', 'latitude', 'longitude', 'rating', 'dataSource']);
+      allow delete: if isValidId(placeId) && isAdmin();
+    }
+
+    // 6. Traffic Corridors
+    match /traffic/{trafficId} {
+      allow get: if isValidId(trafficId) && (existing().city == 'Pune' || isAdmin());
+      allow list: if resource.data.city == 'Pune' || isBootstrapAdmin();
+      allow create: if isAdmin()
+        && isValidId(trafficId)
+        && isValidTraffic(incoming(), trafficId)
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(trafficId)
+        && isValidTraffic(incoming(), trafficId)
+        && incoming().trafficId == existing().trafficId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['trafficLevel', 'reason', 'expectedDuration', 'alternativeRoute', 'peakHours', 'predictedNextHour', 'dataSource', 'updatedAt']);
+      allow delete: if isValidId(trafficId) && isAdmin();
+    }
+
+    // 7. Notifications (Strictly User-Scoped)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isBootstrapAdmin());
+
+      allow create: if isEmailVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming(), notificationId)
+        && incoming().createdAt == request.time
+        && (isAdmin() || incoming().userId == request.auth.uid);
+
+      allow update: if isEmailVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming(), notificationId)
+        && incoming().notificationId == existing().notificationId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+        );
+
+      allow delete: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && isOwner(existing().userId)));
+    }
+
+    // 8. Predictions (AI/ML Inference Records)
+    match /predictions/{predictionId} {
+      allow get: if isValidId(predictionId) && (existing().city == 'Pune' || isAdmin());
+      allow list: if resource.data.city == 'Pune' || isBootstrapAdmin();
+
+      allow create: if isEmailVerified()
+        && isValidId(predictionId)
+        && isValidPrediction(incoming(), predictionId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(predictionId) && isAdmin();
+    }
+
+    // 9. City Alerts
+    match /alerts/{alertId} {
+      allow get: if isValidId(alertId) && (existing().active == true || isAdmin());
+      allow list: if resource.data.active == true || isBootstrapAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(alertId)
+        && isValidAlert(incoming(), alertId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(alertId)
+        && isValidAlert(incoming(), alertId)
+        && incoming().alertId == existing().alertId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'severity', 'area', 'active']);
+
+      allow delete: if isValidId(alertId) && isAdmin();
+    }
+  }
+}
